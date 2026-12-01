@@ -37,6 +37,7 @@ class Table:
 class ForeignKey:
     child_oid: str
     parent_oid: str
+    deferrable: bool = False
 
 
 @dataclass(frozen=True)
@@ -255,7 +256,8 @@ def load_catalog(connection: psycopg.Connection) -> Catalog:
         """
         SELECT
           conrelid::text AS child_oid,
-          confrelid::text AS parent_oid
+          confrelid::text AS parent_oid,
+          condeferrable AS deferrable
         FROM pg_constraint
         WHERE contype = 'f'
         """
@@ -281,7 +283,10 @@ def load_catalog(connection: psycopg.Connection) -> Catalog:
         for row in tables_rows
         if not is_system_schema(row["schema"]) and columns_by_oid.get(row["oid"])
     )
-    foreign_keys = tuple(ForeignKey(child_oid=row["child_oid"], parent_oid=row["parent_oid"]) for row in foreign_key_rows)
+    foreign_keys = tuple(
+        ForeignKey(child_oid=row["child_oid"], parent_oid=row["parent_oid"], deferrable=row["deferrable"])
+        for row in foreign_key_rows
+    )
     return Catalog(tables=tables, foreign_keys=foreign_keys)
 
 
@@ -328,6 +333,9 @@ def sort_tables_by_dependency(tables: list[Table], foreign_keys: Iterable[Foreig
     children_by_parent = {table.oid: [] for table in tables}
 
     for foreign_key in foreign_keys:
+        # The dump defers these checks until all rows have been restored.
+        if foreign_key.deferrable:
+            continue
         if foreign_key.child_oid not in selected_by_oid or foreign_key.parent_oid not in selected_by_oid:
             continue
         children_by_parent[foreign_key.parent_oid].append(foreign_key.child_oid)
@@ -401,7 +409,7 @@ def render_dump(
             lines.append(f"-- - {item.name}: {item.reason}")
         lines.append("")
 
-    lines.extend(["BEGIN;", ""])
+    lines.extend(["BEGIN;", "SET CONSTRAINTS ALL DEFERRED;", ""])
 
     if event_partition_statements:
         lines.append("-- event partitions required by dumped event rows")
@@ -434,6 +442,9 @@ def run_backup(mode: BackupMode, dumps_dir: Path = DUMPS_DIR) -> BackupResult:
         raise RuntimeError("Backup mode must be full or light.")
 
     with psycopg.connect(get_backup_database_url(), row_factory=dict_row) as connection:
+        # One consistent snapshot across accounts, learner state and content,
+        # even while application writes continue during a full backup.
+        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         catalog = load_catalog(connection)
         selected, excluded = select_tables(catalog, mode)
         ordered_tables = sort_tables_by_dependency(selected, catalog.foreign_keys)
@@ -442,7 +453,10 @@ def run_backup(mode: BackupMode, dumps_dir: Path = DUMPS_DIR) -> BackupResult:
     timestamp = get_utc_timestamp()
     output_path = dumps_dir / f"{timestamp}.dump.{mode}.sql"
     dumps_dir.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(dump)
+    # A same-second backup must fail rather than overwrite recovery evidence.
+    descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+        output.write(dump)
     return BackupResult(output_path=output_path, tables_dumped=len(ordered_tables), tables_excluded=len(excluded))
 
 

@@ -61,6 +61,7 @@ make restore from=.local/42go-backups/<dump>.sql
 - Output path: `.local/42go-backups/{utc-timestamp}.dump.{mode}.sql`.
 - Dumps exclude schema DDL, ownership, grants, and migration metadata rows.
 - Restore assumes migrations have already created database structure.
+- Dumps order inserts by immediate foreign keys and defer deferrable constraints until commit, allowing questionnaire dependency cycles to restore with integrity checks enabled.
 - Restore prints the target database with credentials redacted and asks for confirmation.
 - Bare restore filenames resolve only under `.local/42go-backups/`.
 

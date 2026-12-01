@@ -48,6 +48,83 @@ def test_sort_tables_by_dependency_orders_parents_before_children() -> None:
     assert ordered == [parent, child]
 
 
+def test_load_catalog_preserves_foreign_key_deferrability() -> None:
+    class Connection:
+        def execute(self, query):
+            self.query = query
+            return self
+
+        def fetchall(self):
+            if "FROM pg_constraint" in self.query:
+                assert "condeferrable AS deferrable" in self.query
+                return [
+                    {"child_oid": "1", "parent_oid": "2", "deferrable": True},
+                    {"child_oid": "2", "parent_oid": "1", "deferrable": False},
+                ]
+            return []
+
+    catalog = core.load_catalog(Connection())
+
+    assert catalog.foreign_keys == (
+        core.ForeignKey("1", "2", deferrable=True),
+        core.ForeignKey("2", "1"),
+    )
+
+
+def test_sort_tables_breaks_deferred_cycle_and_preserves_immediate_dependencies() -> None:
+    question = table("1", "lingocafe", "questionnaire_questions")
+    revision = table("2", "lingocafe", "questionnaire_question_revisions")
+    answer = table("3", "lingocafe", "questionnaire_answers")
+
+    ordered = core.sort_tables_by_dependency(
+        [answer, revision, question],
+        [
+            core.ForeignKey(question.oid, revision.oid, deferrable=True),
+            core.ForeignKey(revision.oid, question.oid),
+            core.ForeignKey(answer.oid, revision.oid),
+        ],
+    )
+
+    assert ordered == [question, revision, answer]
+
+
+def test_sort_tables_still_rejects_immediate_cycles() -> None:
+    parent = table("1", "test", "parents")
+    child = table("2", "test", "children")
+
+    with pytest.raises(RuntimeError, match="Cycle or unresolved dependency"):
+        core.sort_tables_by_dependency(
+            [parent, child],
+            [core.ForeignKey(parent.oid, child.oid), core.ForeignKey(child.oid, parent.oid)],
+        )
+
+
+def test_light_exclusion_propagates_through_deferred_foreign_keys() -> None:
+    books = table("1", "lingocafe", "books")
+    child = table("2", "lingocafe", "book_refs")
+    catalog = core.Catalog(
+        tables=(books, child),
+        foreign_keys=(core.ForeignKey(child.oid, books.oid, deferrable=True),),
+    )
+
+    selected, excluded = core.select_tables(catalog, "light")
+
+    assert selected == []
+    assert {item.name for item in excluded} == {"lingocafe.books", "lingocafe.book_refs"}
+
+
+@pytest.mark.parametrize("mode", ["full", "light"])
+def test_dump_defers_constraints_before_inserting_rows(monkeypatch, mode) -> None:
+    question = table("1", "lingocafe", "questionnaire_questions")
+    insert = 'INSERT INTO "lingocafe"."questionnaire_questions" ("id") VALUES (\'1\');'
+    monkeypatch.setattr(core, "build_insert_statements", lambda connection, table: [insert])
+
+    dump = core.render_dump(None, mode, [question], [])
+
+    assert dump.index("BEGIN;") < dump.index("SET CONSTRAINTS ALL DEFERRED;") < dump.index(insert)
+    assert dump.index(insert) < dump.index("COMMIT;")
+
+
 def test_resolve_dump_path_uses_bare_filename_from_dumps_dir(tmp_path: Path) -> None:
     dumps_dir = tmp_path / "backups"
     dumps_dir.mkdir()

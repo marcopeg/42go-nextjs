@@ -39,14 +39,12 @@ boot.foreground:
 	$(MAKE) start
 	$(MAKE) app.install
 	$(MAKE) migrate
-	$(MAKE) seed
 	$(MAKE) app.start
 
 boot.detached:
 	$(MAKE) start
 	$(MAKE) app.install
 	$(MAKE) migrate
-	$(MAKE) seed
 	$(MAKE) app.start.detached
 
 reboot:
@@ -273,7 +271,7 @@ prod: prod.build.light prod.start prod.init
 	@echo "🌐 Access the application at: http://localhost:4000"
 	@echo "📋 View logs with: make prod.logs"
 
-prod.init: migrate seed
+prod.init: migrate
 prod.app.rebuild: prod.app.stop prod.build.light prod.start prod.logs
 prod.app.restart: prod.app.stop prod.start prod.logs
 
@@ -404,21 +402,24 @@ prod.book.publish:
 	@$(MAKE) prod.book.publish.idangerouslyconfirm file="$(file)"
 
 prod.book.publish.idangerouslyconfirm:
-	@node scripts/production-book-seed.mjs --file "$(file)"
+	@echo "Retired executable seed route. Use the coordinator publish-books workflow."
+	@exit 1
 
 prod.books.publish.since:
 	$(call confirm_production_action,prod.books.publish.since base=$(base),prod.books.publish.since.idangerouslyconfirm base=$(base))
 	@$(MAKE) prod.books.publish.since.idangerouslyconfirm base="$(base)"
 
 prod.books.publish.since.idangerouslyconfirm:
-	@node scripts/production-book-seed.mjs --all-new-since "$(base)"
+	@echo "Retired baseline seed route. Use publish-books prepare for the entire source offering."
+	@exit 1
 
 prod.books.publish.catalog:
 	$(call confirm_production_action,prod.books.publish.catalog,prod.books.publish.catalog.idangerouslyconfirm)
 	@$(MAKE) prod.books.publish.catalog.idangerouslyconfirm
 
 prod.books.publish.catalog.idangerouslyconfirm:
-	@node scripts/production-book-seed.mjs --file "20261026190000.lingocafe.catalog-publication.js"
+	@echo "Retired catalog-date seed route. Publication dates are not a visibility gate."
+	@exit 1
 
 migrate.up:
 	npx knex migrate:up
@@ -466,7 +467,8 @@ migrate.status:
 	npx knex migrate:status 
 
 seed:
-	npx knex seed:run
+	@echo "Generic seeds are retired: historical auth/demo seeds erase user data. Use publish-books."
+	@exit 1
 
 prod.migrate prod.migrate.idangerouslyconfirm prod.seed prod.seed.idangerouslyconfirm prod.seed.file prod.seed.file.idangerouslyconfirm prod.lc.books prod.lc.books.idangerouslyconfirm prod.lc.convs prod.lc.convs.idangerouslyconfirm:
 	@echo "This production database target is disabled. Only committed, validated books content may publish through the guarded book targets."
@@ -474,7 +476,8 @@ prod.migrate prod.migrate.idangerouslyconfirm prod.seed prod.seed.idangerouslyco
 	@exit 1
 
 seed.file:
-	npx knex seed:run --specific=$(file)
+	@echo "Executable seed replay is retired. Use a validated books data package."
+	@exit 1
 
 db.start:
 	@echo "Starting PostgreSQL database..."
@@ -485,7 +488,7 @@ db.wait:
 
 db.init:
 	@echo "Initializing database..."
-	@npx knex migrate:latest && npx knex seed:run
+	@npx knex migrate:latest
 
 db: app.install db.start db.wait db.init
 	@echo "Database is ready!"

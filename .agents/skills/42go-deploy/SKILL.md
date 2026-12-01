@@ -54,58 +54,13 @@ uses the local CapRover CLI to deploy that immutable image, and performs the
 same public-version verification. Run the Docker security gate before this
 local image workflow. `make deploy` remains an alias for this path.
 
-## Production Database Deployments
+## Book content publication
 
-Treat a request to deploy migrations or seeded LingoCafe content as a
-production database mutation, not an application release. Do not bump a
-version, create a tag, build an image, or run `make deploy.github` for these
-requests.
+Application deployment does not publish database content. For books, use the wrapper publish-books coordinator and the app-owned publish-books.mjs prepare/apply program. The exact prepared manifest and subsequent confirm are required. Required images deploy to production assets before dev or prod consumers.
 
-Production database mutation is deliberately limited to books content. New
-editions may add a book and its pages; a separately verified metadata seed may
-update only title, description, and timestamp for an exact existing book.
-Generic seeds, migrations, bulk books refreshes, and conversation publication
-are disabled from the production Makefile because they can alter more than the
-books scope.
+The reader accepts only versioned data-only books/pages packages through scripts/publish-book-package.mjs. It inserts new and updates changed rows; never deletes books/pages or learner state. Production requires a dedicated restricted publisher login and invokes the existing 42go backup --full before database access. Backups stay local for now.
 
-Recognize these request phrases and prepare exactly one matching command:
-
-| User request | Command after confirmation |
-| --- | --- |
-| `deploy new book <xxx>` | `make prod.book.publish.idangerouslyconfirm file=<exact committed new-book seed basename>` |
-| restore or fully publish books after a known baseline | `make prod.books.publish.since.idangerouslyconfirm base=<exact baseline commit>` |
-| migrations, generic seeds, bulk books refreshes, or conversations | Do not run a production command. Explain that the target is disabled and requires a separately reviewed safe workflow. |
-
-Before executing any command in this table, stop and ask for fresh, explicit
-confirmation in the conversation. State the exact command in backticks and
-that it modifies the database selected by `.env.prod`. Use this form:
-
-> Ready to run `<exact command>`. This modifies the database selected by
-> `.env.prod`. Reply `confirm` to run it.
-
-Execute only after the user replies `confirm` in a later message. A previous
-confirmation, a vague acknowledgement, or confirmation of a different command
-does not count. After confirmation, run the corresponding
-`.idangerouslyconfirm` target directly; it is intentionally non-interactive so
-the conversation confirmation is the authorization gate. Report the result
-without displaying environment values or database connection details.
-
-For `deploy new book <xxx>`, first resolve `<xxx>` to exactly one committed
-basename in `knex/seeds/*.js`. It must identify one language-and-level book
-edition. Never interpolate an unverified user-supplied string into a command.
-The guarded publisher validates that the file has no local changes, scopes it
-to `lingocafe.books` and `lingocafe.books_pages`, creates and verifies a fresh
-full production backup before any other production-database operation, rejects
-an already-published book id, and invokes the validated seed itself. Direct
-production Knex commands are always rejected. Do not offer a bypass.
-
-For an incident recovery, `deploy new books since <baseline>` or a full books
-deployment may use the batch target after fresh confirmation. It enumerates
-only committed language-and-level book seeds and verified books-only title
-metadata seeds added after that exact Git commit, skips editions already
-present in production, validates every operation, creates and verifies one
-full backup for the batch, then runs metadata updates and new editions serially
-under the same advisory lock. No other tables may be accessed.
+The old prod.book.publish, prod.books.publish.since, catalog-date seed, generic seeds and direct production Knex paths are retired. Do not resolve a book request to a dated executable seed or offer a bypass. Schema/role administration is a separate prepared and confirmed operation.
 
 ## Preconditions
 

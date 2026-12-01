@@ -5,6 +5,13 @@
 - `backup/cli.py`: Typer command functions and prompts.
 - `backup/core.py`: backup and restore implementation.
 
+## Dependency Ordering
+
+- Catalog foreign keys retain PostgreSQL `condeferrable` metadata.
+- Sort inserts by non-deferrable foreign keys only; continue rejecting immediate cycles.
+- Emit `SET CONSTRAINTS ALL DEFERRED` inside the dump transaction before inserts. Deferrable foreign keys, including initially immediate ones, are checked at commit without disabling integrity checks.
+- Keep all foreign keys in light-mode exclusion propagation, including deferrable ones: deferring checks does not allow missing parent data.
+
 ## Backup Modes
 
 Full:

@@ -5,6 +5,19 @@ const dotenvPath = process.env.DOTENV_CONFIG_PATH || "./.env";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 require("dotenv").config({ path: dotenvPath });
 
+// Historical seeds contain destructive demo/auth resets and dated content replays.
+// They are retained as evidence, never a publication or normal startup mechanism.
+if (process.argv.some((argument) => /^seed:/.test(argument))) {
+  throw new Error("Generic Knex seeds are retired. Use the coordinator publish-books data-package workflow; historical seed files must not be executed.");
+}
+
+if (process.env.DATABASE_URL) {
+  const targetHost = new URL(process.env.DATABASE_URL).hostname.toLowerCase();
+  if (!["localhost", "127.0.0.1", "db", "[::1]", "::1"].includes(targetHost)) {
+    throw new Error("Generic Knex commands require a local development database. Remote database operations need a separately reviewed, explicit workflow.");
+  }
+}
+
 const knexEnvironmentIndex = process.argv.indexOf("--env");
 const requestedKnexEnvironment =
   knexEnvironmentIndex >= 0 ? process.argv[knexEnvironmentIndex + 1] : undefined;
@@ -72,7 +85,7 @@ module.exports = {
       directory: "./knex/migrations",
     },
     seeds: {
-      directory: "./knex/seeds",
+      directory: "./knex/disabled-seeds",
     },
   },
 
@@ -82,7 +95,7 @@ module.exports = {
       directory: "./knex/migrations",
     },
     seeds: {
-      directory: "./knex/seeds",
+      directory: "./knex/disabled-seeds",
     },
   },
 
@@ -92,7 +105,7 @@ module.exports = {
       directory: "./knex/migrations",
     },
     seeds: {
-      directory: "./knex/seeds",
+      directory: "./knex/disabled-seeds",
     },
     pool: {
       min: 2,

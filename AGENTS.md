@@ -37,15 +37,15 @@ But make it fun to read, like a Chuck Norris joke.
 ```bash
 # Database setup (Docker-based local Postgres)
 make db                # Start and initialize local Postgres
-make db.init           # Initialize existing Postgres with migrations & seeds
+make db.init           # Apply local migrations; never replay auth/demo seeds
 make migrate           # Apply new migrations
-make seed              # Re-apply seed data
+make seed              # Retired: rejects execution; use coordinator publish-books
 
 # Development
 make app               # Install dependencies and start dev server
 make app.start         # Start Next.js dev server only (assumes deps installed)
 make app.start.detached # Start dev server as a background macOS job (agent use)
-make reboot            # Stop port 3000, reset local Docker data, reinstall, migrate, seed, and start
+make reboot            # Explicit local reset: stop port 3000, reset Docker data, reinstall, migrate and start
 make reboot.detached   # Same reset, but leaves dev server running after an agent command ends
 npm run qa             # Lint and build (run before committing)
 
