@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Check, Copy, KeyRound, RefreshCw, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Modal } from "@/42go/components/modal";
 import { SimplePanel } from "@/42go/components/panel";
 import { Button } from "@/components/ui/button";
 import { createQuicklistConnectionCode } from "@/lib/quicklists/connection-code";
+import { getQuicklistInstallInstructions } from "@/lib/quicklists/install-instructions";
 
 type TokenStatus = {
   exists: boolean;
@@ -28,7 +30,38 @@ const readMessage = async (res: Response, fallback: string) => {
   return payload?.message || fallback;
 };
 
+// The browser origin stays fixed for the lifetime of the page.
+const subscribeToOrigin = () => () => {};
+const getBrowserOrigin = () => window.location.origin;
+const getServerOrigin = () => null;
+
+const QuicklistApiSetup = ({ apiUrl }: { apiUrl: string }) => {
+  const copyInstructions = async () => {
+    try {
+      await navigator.clipboard.writeText(getQuicklistInstallInstructions(apiUrl));
+      toast.success("QuickList install instructions copied");
+    } catch {
+      toast.error("Could not copy the install instructions. Check clipboard permission and try again.");
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div>
+        <p className="text-sm font-medium">API endpoint URL</p>
+        <code className="select-all break-all text-sm text-muted-foreground">{apiUrl}</code>
+      </div>
+      <Button type="button" size="sm" variant="outline" onClick={() => void copyInstructions()}>
+        <Copy />
+        Copy install instructions
+      </Button>
+    </div>
+  );
+};
+
 export const QuicklistApiAccessPreferences = () => {
+  const origin = useSyncExternalStore(subscribeToOrigin, getBrowserOrigin, getServerOrigin);
+  const apiUrl = origin ? `${origin}/api/quicklists/v1` : null;
   const [status, setStatus] = useState<TokenStatus | null>(null);
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -158,6 +191,11 @@ export const QuicklistApiAccessPreferences = () => {
             : "Create a personal bearer token so the QuickList agent skill and other trusted tools can use lists you explicitly expose to the API. The token is shown only once."
         }
       >
+        {apiUrl && (
+          <div className="mb-4">
+            <QuicklistApiSetup apiUrl={apiUrl} />
+          </div>
+        )}
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading API access…</p>
         ) : (
@@ -249,6 +287,7 @@ export const QuicklistApiAccessPreferences = () => {
           >
             <code className="block break-all text-sm select-all">{rawToken}</code>
           </button>
+          {apiUrl && <QuicklistApiSetup apiUrl={apiUrl} />}
           <p className="sr-only" aria-live="polite">
             {copied ? "QuickList setup code copied to clipboard. Choose Done to close." : ""}
           </p>
