@@ -25,6 +25,7 @@ export const lingoCafeProfileOptions = {
     { code: "pl", label: "Polish" },
     { code: "cs", label: "Czech" },
     { code: "el", label: "Greek" },
+    { code: "ru", label: "Russian" },
   ] satisfies LingoCafeLanguageOption[],
   targetLang: [
     { code: "en", label: "English", flag: "🇬🇧" },
